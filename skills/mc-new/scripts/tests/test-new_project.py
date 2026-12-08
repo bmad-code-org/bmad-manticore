@@ -248,6 +248,39 @@ class TestNewProject(unittest.TestCase):
         self.assertEqual(state["sources"][0]["id"], "vod")
         self.assertEqual(state["stage"], "cut")
 
+    # Unified piece folders & external media root
+
+    def test_attaches_to_existing_non_video_folder(self):
+        existing = self.projects / "demo-video"
+        existing.mkdir()
+        (existing / "draft.md").write_text("# Article draft\n")
+        (existing / "brief.md").write_text("# Custom brief\n")
+        self._new(slug="demo-video")
+        self.assertEqual((existing / "draft.md").read_text(), "# Article draft\n")
+        self.assertEqual((existing / "brief.md").read_text(), "# Custom brief\n")
+        self.assertTrue((existing / "project.json").is_file())
+
+    def test_media_root_symlinks_heavy_subdirs_only(self):
+        media = Path(self._tmp.name) / "external-media"
+        media.mkdir()
+        self._new(slug="ext-video", extra=["--media-root", str(media)])
+        proj = self.projects / "ext-video"
+        for heavy in ("raw", "cut", "graphics", "assets", "renders"):
+            p = proj / heavy
+            self.assertTrue(p.is_symlink(), f"{heavy} should be a symlink")
+            self.assertEqual(p.resolve(), (media / "ext-video" / heavy).resolve())
+            self.assertTrue(p.is_dir())
+        for light in ("transcript", "beats", "packaging"):
+            p = proj / light
+            self.assertFalse(p.is_symlink(), f"{light} should stay local")
+            self.assertTrue(p.is_dir())
+
+    def test_media_root_missing_fails(self):
+        missing = Path(self._tmp.name) / "unmounted-drive"
+        r = self._new(slug="ext-video", extra=["--media-root", str(missing)], expect_ok=False)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("not mounted", r.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

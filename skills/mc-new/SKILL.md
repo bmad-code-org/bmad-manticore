@@ -35,7 +35,7 @@ Then run:
 
 `uv run {skill-root}/scripts/new_project.py <slug> --format <format> --title "<title>" --projects-dir {projects-path} --formats-dir {formats-path}`
 
-adding the flags the answers call for: `--parent <slug>` for a short cut from a long-form parent, `--series <series-slug>` for an episode, `--deadline YYYY-MM-DD` for an event-gated project, and `--ingest <absolute-footage-path>` for footage-first (with `--source-id` and `--source-role primary|interview|screen` when the defaults do not fit).
+adding the flags the answers call for: `--media-root "<[paths] media-root>"` whenever `paths.media-root` is non-empty in studio config (so heavy folders are created on the external drive and symlinked in), `--parent <slug>` for a short cut from a long-form parent, `--series <series-slug>` for an episode, `--deadline YYYY-MM-DD` for an event-gated project, and `--ingest <absolute-footage-path>` for footage-first (with `--source-id` and `--source-role primary|interview|screen` when the defaults do not fit).
 
 When `[editor] name` is `resolve`, also open the video's Resolve project, named the slug:
 

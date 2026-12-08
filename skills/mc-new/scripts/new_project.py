@@ -7,6 +7,7 @@
 Usage:
     uv run new_project.py <slug> --format talking-head \
         --projects-dir {projects-path} --formats-dir {formats-path} \
+        [--media-root {media-root}] \
         [--title "..."] [--parent <slug>] [--series <series-slug>] \
         [--deadline YYYY-MM-DD] \
         [--ingest /abs/path/to/footage.mp4 [--source-id <id>] [--source-role primary|interview|screen]]
@@ -43,11 +44,13 @@ pipeline contract (skills/mc-pipeline/PIPELINE.md in the module).
 import argparse
 import datetime
 import json
+import os
 import re
 import sys
 from pathlib import Path
 
 SUBDIRS = ["raw", "transcript", "cut", "beats", "graphics", "assets", "packaging", "renders"]
+HEAVY_SUBDIRS = {"raw", "cut", "graphics", "assets", "renders"}
 GATES = ["outline", "cutplan", "beats", "final"]
 IDEATION_STAGES = ("braindump", "outline", "script", "record")
 KEBAB = r"[a-z0-9][a-z0-9-]*"
@@ -77,6 +80,9 @@ def main() -> None:
     ap.add_argument("--format", required=True, dest="fmt", help="format profile name")
     ap.add_argument("--projects-dir", required=True, help="resolved {projects-path}")
     ap.add_argument("--formats-dir", required=True, help="resolved {formats-path}")
+    ap.add_argument("--media-root", default=None,
+                    help="optional external root for heavy media folders (raw, cut, graphics, assets, renders); "
+                         "created there and symlinked into the project folder")
     ap.add_argument("--title", default="", help="working title")
     ap.add_argument("--parent", default=None, help="parent project slug (shorts)")
     ap.add_argument("--series", default=None,
@@ -126,14 +132,30 @@ def main() -> None:
                 "stages: [new, cut, beats, assets, graphics, package, final, retro]"
             )
 
+    media_root = Path(args.media_root) if args.media_root else None
+    if media_root is not None and not media_root.is_dir():
+        sys.exit(f"error: --media-root not found or not mounted: {media_root}")
+
     proj = (projects_dir / args.series / args.slug) if args.series else (projects_dir / args.slug)
-    if proj.exists():
-        sys.exit(f"error: {proj} already exists")
+    if (proj / "project.json").exists():
+        sys.exit(f"error: {proj / 'project.json'} already exists")
+    proj.mkdir(parents=True, exist_ok=True)
     if args.series:
         (projects_dir / args.series / "common").mkdir(parents=True, exist_ok=True)
 
+    media_proj = None
+    if media_root is not None:
+        media_proj = (media_root / args.series / args.slug) if args.series else (media_root / args.slug)
+
     for sub in SUBDIRS:
-        (proj / sub).mkdir(parents=True)
+        sub_path = proj / sub
+        if media_proj is not None and sub in HEAVY_SUBDIRS:
+            target = media_proj / sub
+            target.mkdir(parents=True, exist_ok=True)
+            if not sub_path.exists() and not sub_path.is_symlink():
+                os.symlink(str(target), str(sub_path))
+        else:
+            sub_path.mkdir(parents=True, exist_ok=True)
 
     state = {
         "slug": args.slug,
@@ -176,7 +198,9 @@ def main() -> None:
         "## Why now\n\n\n"
         "## Source material\n\n(idea notes, links, prior material)\n"
     )
-    (proj / "brief.md").write_text(brief)
+    brief_path = proj / "brief.md"
+    if not brief_path.exists():
+        brief_path.write_text(brief)
 
     extras = []
     if args.series:
